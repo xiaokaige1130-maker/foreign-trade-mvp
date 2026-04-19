@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CustomerLevel {
+  A
+  B
+  C
+}
+
+enum FollowupStatus {
+  NEW
+  CONTACTED
+  NEGOTIATING
+  QUOTED
+  WON
+  LOST
+  DORMANT
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+  CANCELED
+}
+
+enum TaskType {
+  FOLLOWUP
+  QUOTATION
+  CONTENT
+  GENERAL
+}
+
+enum ContentPlatform {
+  FACEBOOK
+  INSTAGRAM
+  X
+}
+
+enum ContentPostStatus {
+  DRAFT
+  READY
+  SCHEDULED
+  PUBLISHED
+}
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  role         String      @default("admin")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  quotations   Quotation[]
+  contentPosts ContentPost[]
+  tasks        Task[]
+}
+
+model Customer {
+  id                String             @id @default(cuid())
+  companyName       String
+  contactName       String
+  country           String
+  phone             String?
+  email             String?
+  platformSource    String?
+  mainProducts      String?
+  customerLevel     CustomerLevel      @default(B)
+  followupStatus    FollowupStatus     @default(NEW)
+  tags              String[]           @default([])
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  followups         CustomerFollowup[]
+  quotations        Quotation[]
+  tasks             Task[]
+}
+
+model CustomerFollowup {
+  id               String         @id @default(cuid())
+  customerId       String
+  occurredAt       DateTime       @default(now())
+  communicationVia String
+  summary          String
+  nextFollowupAt   DateTime?
+  createdAt        DateTime       @default(now())
+  customer         Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tasks            Task[]
+
+  @@index([customerId, occurredAt])
+  @@index([nextFollowupAt])
+}
+
+model Product {
+  id          String          @id @default(cuid())
+  name        String
+  model       String
+  specification String?
+  moq         String?
+  price       Decimal         @db.Decimal(10, 2)
+  packaging   String?
+  leadTime    String?
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       QuotationItem[]
+}
+
+model Quotation {
+  id                String           @id @default(cuid())
+  quotationNo       String           @unique
+  customerId        String
+  userId            String?
+  currency          String           @default("USD")
+  validUntil        DateTime?
+  introMessage      String
+  emailBody         String
+  terms             String?
+  status            String           @default("draft")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  customer          Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  user              User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items             QuotationItem[]
+  tasks             Task[]
+}
+
+model QuotationItem {
+  id           String     @id @default(cuid())
+  quotationId  String
+  productId    String
+  quantity     Int        @default(1)
+  unitPrice    Decimal    @db.Decimal(10, 2)
+  remark       String?
+  quotation    Quotation  @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([quotationId])
+}
+
+model ContentPost {
+  id              String            @id @default(cuid())
+  title           String
+  productFocus    String?
+  audience        String?
+  brief           String
+  facebookCopy    String
+  instagramCopy   String
+  xCopy           String
+  status          ContentPostStatus @default(DRAFT)
+  scheduledAt     DateTime?
+  userId          String?
+  apiPayload      Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  user            User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model Task {
+  id           String      @id @default(cuid())
+  title        String
+  description  String?
+  dueAt        DateTime?
+  status       TaskStatus  @default(TODO)
+  type         TaskType    @default(GENERAL)
+  customerId   String?
+  followupId   String?
+  quotationId  String?
+  userId       String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  customer     Customer?   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  followup     CustomerFollowup? @relation(fields: [followupId], references: [id], onDelete: Cascade)
+  quotation    Quotation?  @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  user         User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([dueAt, status])
+}
